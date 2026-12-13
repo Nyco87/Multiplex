@@ -1,7 +1,7 @@
 {
   "name": "multiplex",
   "productName": "Multiplex",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Mur d'images des chaînes d'info francophones",
   "main": "./out/main/index.js",
   "author": "Nicolas Morellet",
