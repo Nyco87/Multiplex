@@ -7,6 +7,9 @@ files:
   - out/**
   - package.json
   - build/icon.png
+# Langues de l'interface Chromium (menus contextuels, boîtes de dialogue) : les majeures seulement,
+# au lieu des ~55 livrées par défaut (49 Mo).
+electronLanguages: [fr, en-US, en-GB, de, es, es-419, it, pt-BR, pt-PT, nl, ar]
 win:
   target: nsis
   icon: build/icon.png

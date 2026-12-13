@@ -1,17 +1,48 @@
-import Hls from 'hls.js'
+import Hls, { CapLevelController } from 'hls.js'
 import { useEffect, useRef } from 'react'
 
 interface Props {
   url: string
   muted: boolean
+  /** Hauteur maximale des qualités choisies (ex. 720) ; absente : pas de plafond. */
+  maxHeight?: number
   onFatal: () => void
 }
 
 const MAX_NETWORK_RETRIES = 3
 const STALL_TIMEOUT_MS = 30_000
 
-export function HlsPlayer({ url, muted, onFatal }: Props) {
+// Plafond de hauteur propre à chaque lecteur, lu par HeightCapController.
+const heightCaps = new WeakMap<Hls, number>()
+const capControllers = new WeakMap<Hls, HeightCapController>()
+
+/**
+ * Ajoute au plafond « taille du lecteur » de hls.js (capLevelToPlayerSize) un plafond de hauteur :
+ * hls.js réécrit lui-même autoLevelCapping, on ne peut donc pas le fixer de l'extérieur.
+ */
+class HeightCapController extends CapLevelController {
+  private readonly player: Hls
+
+  constructor(hls: Hls) {
+    super(hls)
+    this.player = hls
+    capControllers.set(hls, this)
+  }
+
+  getMaxLevel(capLevelIndex: number): number {
+    const maxHeight = heightCaps.get(this.player) ?? Infinity
+    const levels = this.player.levels
+    let index = capLevelIndex
+    while (index > 0 && levels[index].height > maxHeight) index--
+    return super.getMaxLevel(index)
+  }
+}
+
+export function HlsPlayer({ url, muted, maxHeight, onFatal }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
+  const hlsRef = useRef<Hls | null>(null)
+  const maxHeightRef = useRef(maxHeight)
+  maxHeightRef.current = maxHeight
   const onFatalRef = useRef(onFatal)
   onFatalRef.current = onFatal
 
@@ -23,7 +54,18 @@ export function HlsPlayer({ url, muted, onFatal }: Props) {
     }
 
     // capLevelToPlayerSize : une miniature ne télécharge pas la qualité 1080p.
-    const hls = new Hls({ capLevelToPlayerSize: true, liveDurationInfinity: true, backBufferLength: 30 })
+    const hls = new Hls({
+      capLevelToPlayerSize: true,
+      capLevelController: HeightCapController,
+      liveDurationInfinity: true,
+      // Tampons courts : six directs en parallèle, sans retour en arrière. maxMaxBufferLength
+      // empêche hls.js d'allonger le tampon avant sur les flux à faible débit.
+      maxBufferLength: 20,
+      maxMaxBufferLength: 20,
+      backBufferLength: 5
+    })
+    if (maxHeightRef.current != null) heightCaps.set(hls, maxHeightRef.current)
+    hlsRef.current = hls
     // Un seul signalement d'échec par lecteur, sinon StreamPlayer sauterait une source.
     let failed = false
     const fail = () => {
@@ -85,8 +127,19 @@ export function HlsPlayer({ url, muted, onFatal }: Props) {
       video.removeEventListener('pause', resume)
       document.removeEventListener('visibilitychange', resume)
       hls.destroy()
+      hlsRef.current = null
     }
   }, [url])
+
+  // Changement de plafond (flux agrandi ou rendu à la grille) : appliqué aussitôt. En montée,
+  // hls.js vide le tampon pour passer sans attendre à la meilleure qualité.
+  useEffect(() => {
+    const hls = hlsRef.current
+    if (!hls) return
+    if (maxHeight != null) heightCaps.set(hls, maxHeight)
+    else heightCaps.delete(hls)
+    if (hls.levels.length > 1) capControllers.get(hls)?.detectPlayerSize()
+  }, [maxHeight])
 
   useEffect(() => {
     const video = videoRef.current!

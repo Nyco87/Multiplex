@@ -7,12 +7,16 @@ import { YouTubePlayer } from './YouTubePlayer'
 interface Props {
   channel: Channel
   muted: boolean
+  /** Qualité réduite (flux de la grille ou miniature) : plafonnée à GRID_MAX_HEIGHT. */
+  reducedQuality: boolean
 }
 
 const RETRY_DELAY_MS = 60_000
+// Au-delà, une tuile de grille ne gagne rien de visible et coûte en réseau, CPU et mémoire.
+const GRID_MAX_HEIGHT = 720
 
 /** Lit la première source qui fonctionne ; si aucune ne répond, réessaie toute la liste plus tard. */
-export function StreamPlayer({ channel, muted }: Props) {
+export function StreamPlayer({ channel, muted, reducedQuality }: Props) {
   const [sourceIndex, setSourceIndex] = useState(0)
   const [attempt, setAttempt] = useState(0)
   const exhausted = sourceIndex >= channel.sources.length
@@ -38,13 +42,14 @@ export function StreamPlayer({ channel, muted }: Props) {
   const source = channel.sources[sourceIndex]
   const key = `${attempt}-${sourceIndex}`
   const next = () => setSourceIndex((i) => i + 1)
+  const maxHeight = reducedQuality ? GRID_MAX_HEIGHT : undefined
 
   switch (source.type) {
     case 'hls':
-      return <HlsPlayer key={key} url={source.url} muted={muted} onFatal={next} />
+      return <HlsPlayer key={key} url={source.url} muted={muted} maxHeight={maxHeight} onFatal={next} />
     case 'youtube':
       return <YouTubePlayer key={key} channelId={source.channelId} muted={muted} onFatal={next} />
     case 'dailymotion':
-      return <DailymotionPlayer key={key} videoId={source.videoId} muted={muted} onFatal={next} />
+      return <DailymotionPlayer key={key} videoId={source.videoId} muted={muted} maxHeight={maxHeight} onFatal={next} />
   }
 }

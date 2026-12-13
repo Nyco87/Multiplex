@@ -54,7 +54,7 @@ export function Tile({ channel, position, rect, focused, thumbnail, instant, onA
       style={{ zIndex: drag.isDragging ? 30 : focused ? 10 : 1 }}
     >
       <div className="tile-media">
-        <StreamPlayer channel={channel} muted={!focused} />
+        <StreamPlayer channel={channel} muted={!focused} reducedQuality={!focused} />
       </div>
 
       {/* Les iframes avalent les événements souris : ce calque capte clic et appui long. */}
